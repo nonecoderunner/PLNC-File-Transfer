@@ -30,8 +30,6 @@ Add the two application screenshots to the repository root using these exact fil
 - `scrn1.png` — Sender mode. Capture the application while **Sender** is selected.
 - `scrn2.png` — Receiver mode. Capture the application while **Receiver** is selected.
 
-The images are intentionally not included in this source package; capture them from the application and place them in the repository root beside this `README.md`. Avoid including sensitive IP addresses or personal file paths in the screenshots.
-
 | Sender mode | Receiver mode |
 |---|---|
 | ![PLNC Sender mode](scrn1.png) | ![PLNC Receiver mode](scrn2.png) |
