@@ -122,7 +122,7 @@ A folder transfer copies the selected folder's contents relative to the destinat
 
 1. Set **Operation mode** to **Receiver**.
 2. Choose the folder where incoming files should be saved.
-3. Set **Listen address** to `0.0.0.0` to accept connections on all IPv4 network interfaces. Use `127.0.0.1` only for transfers from the same computer.
+3. Set **Listen address** to `0.0.0.0` to accept connections on all IPv4 network interfaces.
 4. Set the **File-list port** and **Data port**. These must match the Sender's values and must be different from each other.
 5. Click **Start receiver** and leave the application running while files are being sent.
 6. Click **Stop receiver** when finished.
