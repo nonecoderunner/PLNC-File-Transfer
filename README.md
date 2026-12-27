@@ -46,6 +46,25 @@ A free, open-source file transfer application for **Windows and Linux**. The sam
 - Rejects unsafe archive paths, links, special files, and Windows-incompatible filenames.
 - Writes incoming files to a temporary file before replacing the destination, so an interrupted file transfer does not truncate an existing file.
 
+## Performance
+
+PLNC is designed for fast, low-overhead file transfers over local area networks (LAN).
+
+It uses direct TCP connections and streams file data through a tar archive, without creating an intermediate archive on disk or relying on additional transfer services.
+
+Key design goals:
+
+- Minimal runtime dependencies.
+- Direct TCP-based file streaming.
+- No intermediate archive creation on disk.
+- Efficient folder and individual file transfers.
+- No mandatory compression overhead.
+- Lightweight operation on both Windows and Linux.
+
+Actual transfer speeds depend on network bandwidth, storage performance, file sizes, and the number of files being transferred. No universal speed ranking is claimed; performance should be compared using repeatable benchmarks on the same hardware and network.
+
+**The goal is simple: make LAN file transfers as fast, straightforward, and lightweight as possible.**
+
 ## Requirements
 
 - Python **3.9 or later**.
