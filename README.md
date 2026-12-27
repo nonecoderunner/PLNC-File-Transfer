@@ -48,22 +48,17 @@ A free, open-source file transfer application for **Windows and Linux**. The sam
 
 ## Performance
 
-PLNC is designed for fast, low-overhead file transfers over local area networks (LAN).
+PLNC is designed for high-throughput transfers over local area networks (LAN). The transfer path is kept deliberately simple: direct TCP connections, an uncompressed streaming tar archive, and no third-party runtime dependencies.
 
-It uses direct TCP connections and streams file data through a tar archive, without creating an intermediate archive on disk or relying on additional transfer services.
+The current transfer engine includes these throughput optimizations:
 
-Key design goals:
+- **256 KiB streaming buffers** for tar input/output, file copying, and socket file objects. This reduces the number of Python-level read and write operations compared with the small defaults used by the standard library.
+- **Streaming folder traversal.** Entries are passed into the outgoing archive as the folder is scanned instead of building a complete in-memory list of every archive entry first.
+- **No per-file forced disk sync.** Received data is written to a temporary file and closed before it replaces the destination, but PLNC does not call `fsync()` for every file. This avoids unnecessary storage waits, especially with folders containing many small files. A sudden power loss can still leave recently written data uncommitted by the operating system.
+- **Reduced per-file GUI logging.** Transfer results are summarized instead of sending every filename to the GUI log while data is moving.
+- **No compression.** PLNC does not spend CPU time compressing data that is already moving across a fast LAN.
 
-- Minimal runtime dependencies.
-- Direct TCP-based file streaming.
-- No intermediate archive creation on disk.
-- Efficient folder and individual file transfers.
-- No mandatory compression overhead.
-- Lightweight operation on both Windows and Linux.
-
-Actual transfer speeds depend on network bandwidth, storage performance, file sizes, and the number of files being transferred. No universal speed ranking is claimed; performance should be compared using repeatable benchmarks on the same hardware and network.
-
-**The goal is simple: make LAN file transfers as fast, straightforward, and lightweight as possible.**
+Actual throughput depends on both computers, network adapters, link speed, storage devices, file sizes, file count, and other system activity. These optimizations reduce PLNC overhead; they are not a claim that PLNC is faster than every other LAN transfer method.
 
 ## Requirements
 

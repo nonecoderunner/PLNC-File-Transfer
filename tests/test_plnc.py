@@ -34,6 +34,12 @@ def free_tcp_port():
         return listener.getsockname()[1]
 
 
+class PerformanceConfigurationTests(unittest.TestCase):
+    def test_bulk_transfer_buffer_is_at_least_256_kib(self):
+        self.assertGreaterEqual(plnc.TRANSFER_BUFFER_SIZE, 256 * 1024)
+
+
+
 class PortValidationTests(unittest.TestCase):
     def test_valid_port_boundaries(self):
         self.assertEqual(plnc.parse_tcp_port("1", "port"), 1)

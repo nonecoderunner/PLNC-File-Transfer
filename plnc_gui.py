@@ -7,6 +7,7 @@ and TCP 9000 by default for a tar stream. Port choices are configurable and
 persisted per user.
 
 Requires Python 3.9+ and Tkinter. No third-party Python packages are needed.
+Transfer buffers are tuned for high-throughput LAN streaming.
 """
 
 from __future__ import annotations
@@ -14,7 +15,6 @@ from __future__ import annotations
 import json
 import os
 import queue
-import shutil
 import socket
 import tarfile
 import tempfile
@@ -26,9 +26,11 @@ import tkinter as tk
 from typing import Callable
 
 APP_TITLE = "PLNC File Transfer"
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 LIST_PORT = 9001
 DATA_PORT = 9000
+# Large streaming buffers reduce Python-level read/write calls during LAN transfers.
+TRANSFER_BUFFER_SIZE = 256 * 1024
 DEFAULT_DESTINATION = Path.home() / "PLNC-Received"
 IGNORE_NAME = ".ignore.txt"
 SETTINGS_VERSION = 1
@@ -211,7 +213,9 @@ def safe_extract_tar_stream(
     skipped = 0
     total_bytes = 0
 
-    with tarfile.open(fileobj=stream, mode="r|*") as archive:
+    with tarfile.open(
+        fileobj=stream, mode="r|*", bufsize=TRANSFER_BUFFER_SIZE
+    ) as archive:
         for member in archive:
             relative = clean_relative_name(member.name)
             if relative is None:
@@ -293,18 +297,16 @@ def safe_extract_tar_stream(
                 # transfer therefore does not leave a truncated replacement.
                 with source, tempfile.NamedTemporaryFile(
                     mode="wb", prefix=".plnc-", suffix=".part",
-                    dir=target.parent, delete=False
+                    dir=target.parent, delete=False, buffering=TRANSFER_BUFFER_SIZE
                 ) as output:
                     temporary_path = Path(output.name)
                     remaining = member.size
                     while remaining:
-                        chunk = source.read(min(1024 * 1024, remaining))
+                        chunk = source.read(min(TRANSFER_BUFFER_SIZE, remaining))
                         if not chunk:
                             raise EOFError(f"Incomplete archive payload for {relative}")
                         output.write(chunk)
                         remaining -= len(chunk)
-                    output.flush()
-                    os.fsync(output.fileno())
                 os.replace(temporary_path, target)
                 temporary_path = None
             except (OSError, EOFError) as exc:
@@ -318,7 +320,10 @@ def safe_extract_tar_stream(
                     except OSError:
                         pass
 
-            # Restore ordinary permission bits, but never set setuid/setgid/sticky.
+            # Preserve ordinary file metadata without forcing a disk sync.
+            # File data is flushed by close(); os.replace() happens only after
+            # the full payload has arrived. Avoiding fsync per file prevents
+            # storage latency from throttling batches of small files.
             try:
                 os.chmod(target, member.mode & 0o777)
                 os.utime(target, (member.mtime, member.mtime))
@@ -327,7 +332,6 @@ def safe_extract_tar_stream(
 
             extracted_files += 1
             total_bytes += member.size
-            log(f"Received: {relative} ({member.size:,} bytes)")
 
     return extracted_files, extracted_dirs, skipped, total_bytes
 
@@ -452,36 +456,39 @@ def send_transfer(
     else:
         log("Overwrite is disabled: files already present at the destination will be skipped.")
 
-    entries = list(collect_sender_entries(source, is_directory, log))
-    selected: list[tuple[Path, str, bool]] = []
     skipped_existing = 0
-    for item_path, archive_name, is_dir in entries:
-        relative_key = path_key(archive_name, case_sensitive=case_sensitive)
-        if not is_dir and relative_key and relative_key in existing:
-            skipped_existing += 1
-            continue
-        selected.append((item_path, archive_name, is_dir))
-
-    log(f"Preparing {len(selected):,} archive entries; skipped {skipped_existing:,} existing files.")
-    log(f"Connecting to {target_host}:{data_port} and sending tar data...")
+    archive_entries = 0
+    log(f"Connecting to {target_host}:{data_port} and streaming tar data...")
 
     sent_files = 0
     sent_bytes = 0
     with socket.create_connection((target_host, data_port), timeout=15) as sock:
         sock.settimeout(None)
-        file_object = sock.makefile("wb")
+        file_object = sock.makefile("wb", buffering=TRANSFER_BUFFER_SIZE)
         try:
-            with tarfile.open(fileobj=file_object, mode="w|", format=tarfile.PAX_FORMAT) as archive:
-                for item_path, archive_name, is_dir in selected:
+            with tarfile.open(
+                fileobj=file_object,
+                mode="w|",
+                format=tarfile.PAX_FORMAT,
+                bufsize=TRANSFER_BUFFER_SIZE,
+                copybufsize=TRANSFER_BUFFER_SIZE,
+            ) as archive:
+                # Stream the directory walk directly into tar instead of building
+                # two complete in-memory entry lists before sending.
+                for item_path, archive_name, is_dir in collect_sender_entries(source, is_directory, log):
+                    relative_key = path_key(archive_name, case_sensitive=case_sensitive)
+                    if not is_dir and relative_key and relative_key in existing:
+                        skipped_existing += 1
+                        continue
+
                     archive.add(item_path, arcname=archive_name, recursive=False)
+                    archive_entries += 1
                     if not is_dir:
                         sent_files += 1
                         try:
-                            size = item_path.stat().st_size
+                            sent_bytes += item_path.stat().st_size
                         except OSError:
-                            size = 0
-                        sent_bytes += size
-                        log(f"Sent: {archive_name[2:]} ({size:,} bytes)")
+                            pass
         finally:
             try:
                 file_object.flush()
@@ -520,7 +527,10 @@ def send_transfer(
         else:
             log("No completion acknowledgement is available from this legacy receiver.")
 
-    log(f"Transfer finished: {sent_files:,} files, {sent_bytes:,} source bytes sent.")
+    log(
+        f"Transfer finished: {sent_files:,} files, {sent_bytes:,} source bytes sent; "
+        f"{archive_entries:,} archive entries, {skipped_existing:,} existing files skipped."
+    )
     return sent_files, sent_bytes
 
 
@@ -657,7 +667,7 @@ class ReceiverServer:
                 self.active_client = data_client
                 try:
                     self.log(f"Receiving tar stream from {data_address[0]}...")
-                    stream = data_client.makefile("rb")
+                    stream = data_client.makefile("rb", buffering=TRANSFER_BUFFER_SIZE)
                     try:
                         files, directories, skipped, byte_count = safe_extract_tar_stream(
                             stream, self.destination, self.log
