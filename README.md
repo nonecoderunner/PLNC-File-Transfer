@@ -21,14 +21,10 @@ A free, open-source file transfer application for **Windows and Linux**. The sam
 - [Security policy](https://github.com/nonecoderunner/PLNC-File-Transfer/blob/main/SECURITY.md)
 - [MIT License](https://github.com/nonecoderunner/PLNC-File-Transfer/blob/main/LICENSE)
 
-> These links use the repository name `PLNC-File-Transfer` and the `main` branch. Create the repository under **nonecoderunner** with that exact name for the links and badges to work as written.
-
 ## Screenshots
 
-Add the two application screenshots to the repository root using these exact filenames:
-
-- `scrn1.png` — Sender mode. Capture the application while **Sender** is selected.
-- `scrn2.png` — Receiver mode. Capture the application while **Receiver** is selected.
+- `scrn1.png` — Sender mode.  **Sender** is selected.
+- `scrn2.png` — Receiver mode.  **Receiver** is selected.
 
 | Sender mode | Receiver mode |
 |---|---|
